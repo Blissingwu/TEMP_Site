@@ -1,0 +1,75 @@
+import {GalleryViewer} from './viewer.js';
+const $=selector=>document.querySelector(selector),esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tierOrder=['COMMON','UNCOMMON','RARE','EPIC','LEGENDARY','MYTHIC'];
+const texts={cosmetic:['DRESS YOUR DAY','오늘은 어떤 모습일까요?','마음에 드는 코디를 눌러 3D로 살펴보세요.'],furniture:['MAKE YOURSELF AT HOME','나만의 공간에 어울리는 것들','한 종류씩 모았어요. 눌러서 컬러와 크기를 확인해 보세요.'],bgm:['A SOUNDTRACK FOR YOUR DAY','이 공간의 배경이 되는 음악','마음에 드는 음악을 골라 처음부터 끝까지 들어보세요.'],sfx:['LITTLE MOMENTS, LITTLE SOUNDS','작은 순간에도, 기분 좋은 소리','버튼과 상호작용에 쓰이는 효과음을 들어보세요.']};
+const groups={ui:'메뉴 · 안내',announcement:'공지',shop:'상점',cheque:'수표',teleport:'이동',region:'지역 입장',plot:'땅 관리',cosmetic:'코디',box:'뽑기 상자',reward:'뽑기 결과',furniture:'가구',light:'조명',event:'이벤트'};
+let catalog,kind='cosmetic',filter='',query='',sort='name',page=1,viewer=null,detailEntry=null,detailVersion=0,playing=null;const pageSize=24;
+const rows=()=>kind==='cosmetic'?catalog.cosmetics:kind==='furniture'?catalog.furniture:kind==='bgm'?catalog.bgm:catalog.sfx;
+function color(name){if(/블랙|검정|검은|흑/.test(name))return '#414348';if(/화이트|흰|백|바닐라|크림/.test(name))return '#f4e8c9';if(/핑크|분홍|딸기|벚꽃|로즈/.test(name))return '#e2b3c7';if(/민트|초록|그린|숲|녹/.test(name))return '#adc6b3';if(/블루|하늘|파랑|바다/.test(name))return '#a8c1d7';if(/보라|라벤더|퍼플/.test(name))return '#c0add3';if(/노랑|옐로|레몬/.test(name))return '#e9d599';if(/빨강|레드/.test(name))return '#ce8c84';return '#cfb297';}
+function toast(message){$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').hidden=true,2800);}
+function candidates(){return rows().filter(row=>row.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())&&(!filter||(kind==='cosmetic'?filter==='animated'?row.animated:row.tier===filter:kind==='furniture'?filter==='colors'?row.colors.length>1:filter==='wall'?row.wall:row.behavior===filter:kind==='bgm'?row.zone===filter:row.group===filter))).sort((a,b)=>sort==='rarity'&&kind==='cosmetic'?(tierOrder.indexOf(b.tier)-tierOrder.indexOf(a.tier)||a.name.localeCompare(b.name,'ko')):a.name.localeCompare(b.name,'ko'));}
+function filterChoices(){
+  const result=[['','전체',rows().length]];
+  if(kind==='cosmetic'){for(const tier of tierOrder){const subset=rows().filter(r=>r.tier===tier);if(subset.length)result.push([tier,subset[0].tierLabel,subset.length]);}result.push(['animated','애니메이션',rows().filter(r=>r.animated).length]);}
+  else if(kind==='furniture'){for(const [id,name]of [['colors','여러 컬러'],['seat','앉을 수 있는 가구'],['light','조명'],['wall','벽 장식']]){const count=rows().filter(r=>id==='colors'?r.colors.length>1:id==='wall'?r.wall:r.behavior===id).length;if(count)result.push([id,name,count]);}}
+  else if(kind==='bgm'){for(const zone of new Set(rows().map(r=>r.zone)))result.push([zone,zone,rows().filter(r=>r.zone===zone).length]);}
+  else{for(const group of new Set(rows().map(r=>r.group)))result.push([group,groups[group]||group,rows().filter(r=>r.group===group).length]);}return result;
+}
+function renderFilters(){$('#filters').innerHTML=filterChoices().map(([value,label,count])=>`<button data-filter="${esc(value)}" class="${filter===value?'active':''}" aria-pressed="${filter===value}">${esc(label)} <b>${count}</b></button>`).join('');}
+function duration(value){return `${Math.floor(value/60)}:${String(Math.floor(value%60)).padStart(2,'0')}`;}
+function modelCard(row){return `<button class="card" data-id="${esc(row.id)}"><div class="thumbnail"><img src="${esc(row.thumb)}" loading="lazy" decoding="async" alt="${esc(row.name)}" onerror="this.style.opacity='0'"><span class="thumb-tag">${row.kind==='cosmetic'?(row.animated?'움직이는 코디':'머리 · 얼굴'):`${row.colors.length}가지 컬러`}</span><span class="view-hint">3D 미리보기 ↗</span></div><div class="card-body"><h3 class="card-title">${esc(row.name)}</h3><div class="card-meta">${row.kind==='cosmetic'?`<span class="rarity ${row.tier}">✧ ${esc(row.tierLabel)}</span><span>${row.animated?'애니메이션':'정적 모델'}</span>`:`<span>${row.footprint[0]} × ${row.footprint[2]}칸</span><span class="swatches">${row.colors.slice(0,7).map(c=>`<i style="background:${color(c.name)}" title="${esc(c.name)}"></i>`).join('')}</span>`}</div></div></button>`;}
+function audioCard(row){const active=playing?.id===row.id&&!$('#audio').paused;const wave=row.waveform||Array(64).fill(.15);return `<article class="audio-card ${active?'playing':''}" data-audio-card="${esc(row.id)}"><div class="audio-top"><span class="music-icon">${row.kind==='bgm'?'♫':'♬'}</span><div><h3>${esc(row.name)}</h3><p class="zone">${esc(row.zone||groups[row.group]||row.group)}</p></div><button data-audio="${esc(row.id)}" aria-label="${esc(row.name)} ${active?'일시정지':'재생'}">${active?'Ⅱ':'▶'}</button></div><div class="waveform" data-seek="${esc(row.id)}" title="원하는 위치를 눌러 재생">${wave.map(v=>`<i style="height:${Math.max(3,Math.round(v*34))}px"></i>`).join('')}</div><div class="audio-bottom"><span>${row.kind==='bgm'?'서버 배경음악':'서버 효과음'}</span><span>${row.duration?(row.kind==='sfx'?row.duration.toFixed(2)+'\uCD08':duration(row.duration)):'미리 듣기'}</span></div></article>`;}
+function render(){
+  const [kicker,title,description]=texts[kind];$('#section-kicker').textContent=kicker;$('#collection-title').textContent=title;$('#collection-description').textContent=description;
+  document.querySelectorAll('.tabs button').forEach(b=>{b.classList.toggle('active',b.dataset.kind===kind);b.setAttribute('aria-current',b.dataset.kind===kind?'page':'false');});$('#sort').hidden=kind==='bgm'||kind==='sfx';renderFilters();
+  const found=candidates(),pages=Math.max(1,Math.ceil(found.length/pageSize));page=Math.min(page,pages);$('#result-count').textContent=`${found.length.toLocaleString('ko')}개`;$('#grid').classList.toggle('audio-grid',kind==='bgm'||kind==='sfx');
+  $('#grid').innerHTML=found.length?found.slice((page-1)*pageSize,page*pageSize).map(row=>row.kind==='bgm'||row.kind==='sfx'?audioCard(row):modelCard(row)).join(''):'<div class="empty">찾는 항목이 없어요.<br>다른 이름이나 필터로 찾아보세요.</div>';
+  const numbers=new Set([1,pages,...Array.from({length:5},(_,i)=>page+i-2).filter(n=>n>=1&&n<=pages)]);let previous=0;const buttons=[];
+  for(const n of [...numbers].sort((a,b)=>a-b)){if(n-previous>1)buttons.push('<span>…</span>');buttons.push(`<button data-page="${n}" ${n===page?'class="active" aria-current="page"':''}>${n}</button>`);previous=n;}
+  $('#pagination').innerHTML=pages>1?`<button data-page="${page-1}" aria-label="이전 페이지" ${page===1?'disabled':''}>‹</button>${buttons.join('')}<button data-page="${page+1}" aria-label="다음 페이지" ${page===pages?'disabled':''}>›</button>`:'';
+}
+function changeKind(next){if(kind!==next){kind=next;page=1;filter='';query='';$('#search').value='';}render();}
+function closeDetail(){detailVersion++;viewer?.pause();if($('#detail').open)$('#detail').close();detailEntry=null;}
+async function showDetail(entry){
+  const version=++detailVersion;detailEntry=entry;$('#detail-category').textContent=entry.kind==='cosmetic'?'COSMETIC COLLECTION':'FURNITURE COLLECTION';$('#detail-title').textContent=entry.name;
+  $('#detail-badges').innerHTML=entry.kind==='cosmetic'?`<span class="rarity ${entry.tier}">✧ ${esc(entry.tierLabel)}</span>${entry.animated?'<span class="rarity EPIC">애니메이션</span>':''}`:`<span class="rarity">${entry.colors.length}가지 컬러</span>${entry.wall?'<span class="rarity">벽 장식</span>':''}`;
+  $('#detail-description').textContent=entry.kind==='cosmetic'?'BlissingWu 스킨으로 착용한 모습을 살펴보세요. 모델만 보거나 애니메이션을 재생할 수도 있어요.':'컬러를 눌러 원하는 분위기를 찾아보세요. BlissingWu와 함께 보며 크기도 가늠할 수 있어요.';
+  $('#color-section').hidden=entry.kind!=='furniture';$('#dimensions').innerHTML=entry.kind==='furniture'?`<dt>설치 면적</dt><dd>${entry.footprint[0]} × ${entry.footprint[2]}칸</dd><dt>설치 높이</dt><dd>${entry.footprint[1]}칸</dd><dt>모델 크기</dt><dd>${entry.dimensions.map(n=>Number(n).toLocaleString('ko',{maximumFractionDigits:2})).join(' × ')}블록</dd><dt>기능</dt><dd>${entry.behavior==='seat'?'앉기':entry.behavior==='light'?'조명 켜기 · 끄기':'장식'}</dd>`:'';
+  $('#copy-status').textContent='';$('#viewer-status').textContent='모델을 준비하고 있어요…';$('#play-motion').hidden=!entry.animated;$('#play-motion').textContent='애니메이션 정지';$('#auto-rotate').classList.remove('selected');$('#avatar-toggle').textContent=entry.kind==='cosmetic'?'착용 모습':'플레이어 크기';
+  if(!$('#detail').open)$('#detail').showModal();
+  try{if(!viewer){viewer=new GalleryViewer($('#viewer'),catalog);viewer.onError=error=>$('#viewer-status').textContent=error.message;}
+    viewer.rotating=false;
+    if(entry.kind==='furniture'){
+      $('#colors').innerHTML=entry.colors.map((c,i)=>`<button data-color="${i}" class="${i===0?'selected':''}" aria-pressed="${i===0}"><i style="background:${color(c.name)}"></i>${esc(c.name)}</button>`).join('');$('#color-name').textContent=entry.colors[0].name;
+    }
+    await viewer.load(entry);if(version!==detailVersion){viewer.pause();return;}$('#avatar-toggle').classList.toggle('selected',viewer.avatarVisible);$('#viewer-status').textContent='';
+  }catch(error){if(error.message!=='cancelled'&&version===detailVersion)$('#viewer-status').textContent='미리보기를 열지 못했어요. '+error.message;}
+}
+async function route(){
+  const [next,id]=location.hash.slice(1).split('/');if(!texts[next]){location.replace('#cosmetic');return;}changeKind(next);
+  if(id){const row=rows().find(r=>r.id===decodeURIComponent(id));if(row&&(row.kind==='cosmetic'||row.kind==='furniture')){await showDetail(row);return;}}closeDetail();
+}
+function playAudio(row,seek=null){
+  const audio=$('#audio');if(playing?.id===row.id&&seek===null){if(audio.paused)audio.play().catch(()=>toast('재생 버튼을 다시 눌러 주세요.'));else audio.pause();return;}
+  playing=row;audio.src=row.url;$('#audio-dock').hidden=false;$('#audio-title').textContent=row.name;$('#audio-category').textContent=row.kind==='bgm'?row.zone:'SFX · '+(groups[row.group]||row.group);
+  if(seek!==null)audio.addEventListener('loadedmetadata',()=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*seek;},{once:true});
+  audio.play().catch(()=>toast('음원을 재생하지 못했어요. 재생 버튼을 다시 눌러 주세요.'));render();
+}
+$('#grid').addEventListener('click',event=>{
+  const card=event.target.closest('[data-id]');if(card){location.hash=kind+'/'+encodeURIComponent(card.dataset.id);return;}
+  const play=event.target.closest('[data-audio]');if(play){const row=rows().find(r=>r.id===play.dataset.audio);if(row)playAudio(row);return;}
+  const seek=event.target.closest('[data-seek]');if(seek){const row=rows().find(r=>r.id===seek.dataset.seek),rect=seek.getBoundingClientRect();if(row)playAudio(row,Math.clamp?Math.clamp((event.clientX-rect.left)/rect.width,0,1):Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)));}
+});
+document.querySelectorAll('.tabs button').forEach(button=>button.addEventListener('click',()=>{if(location.hash==='#'+button.dataset.kind){changeKind(button.dataset.kind);closeDetail();}else location.hash=button.dataset.kind;}));
+$('#filters').addEventListener('click',event=>{const button=event.target.closest('button');if(button){filter=button.dataset.filter;page=1;render();}});
+$('#search').addEventListener('input',()=>{clearTimeout(render.timer);render.timer=setTimeout(()=>{query=$('#search').value.trim();page=1;render();},130);});$('#sort').addEventListener('change',()=>{sort=$('#sort').value;page=1;render();});$('#reset-filters').onclick=()=>{query=filter='';page=1;$('#search').value='';render();};
+$('#pagination').addEventListener('click',event=>{const button=event.target.closest('[data-page]');if(button&&!button.disabled){page=Number(button.dataset.page);render();$('.collection').scrollIntoView({block:'start'});}});
+$('#close-detail').onclick=()=>{location.hash=kind;};$('#detail').addEventListener('cancel',event=>{event.preventDefault();location.hash=kind;});$('#detail').addEventListener('close',()=>viewer?.pause());$('#detail').addEventListener('click',event=>{if(event.target===$('#detail')){const r=$('#detail').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)location.hash=kind;}});
+$('#colors').addEventListener('click',async event=>{const button=event.target.closest('[data-color]');if(!button||!detailEntry||!viewer)return;const colorway=detailEntry.colors[Number(button.dataset.color)];const version=++detailVersion;$('#viewer-status').textContent='컬러를 바꾸고 있어요…';$('#colors').querySelectorAll('button').forEach(b=>{b.classList.toggle('selected',b===button);b.setAttribute('aria-pressed',String(b===button));});$('#color-name').textContent=colorway.name;
+  try{const showAvatar=viewer.avatarVisible;await viewer.load(detailEntry,colorway);if(version!==detailVersion)return;if(showAvatar!==viewer.avatarVisible)viewer.toggleAvatar();$('#viewer-status').textContent='';}catch(error){if(error.message!=='cancelled'&&version===detailVersion)$('#viewer-status').textContent=error.message;}
+});
+document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{viewer?.view(button.dataset.view);document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('selected',b===button));});$('#auto-rotate').onclick=()=>{if(viewer){viewer.rotating=!viewer.rotating;$('#auto-rotate').classList.toggle('selected',viewer.rotating);}};$('#play-motion').onclick=()=>{if(viewer){viewer.playing=!viewer.playing;$('#play-motion').textContent=viewer.playing?'애니메이션 정지':'애니메이션 재생';}};$('#avatar-toggle').onclick=()=>{if(viewer)$('#avatar-toggle').classList.toggle('selected',viewer.toggleAvatar());};
+$('#copy-link').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('#copy-status').textContent='링크를 복사했어요.';}catch{$('#copy-status').textContent='주소창의 링크를 복사해 주세요.';}};
+$('#audio-loop').onchange=()=>$('#audio').loop=$('#audio-loop').checked;$('#stop-audio').onclick=()=>{$('#audio').pause();$('#audio').removeAttribute('src');$('#audio').load();$('#audio-dock').hidden=true;playing=null;render();};for(const name of ['play','pause','ended'])$('#audio').addEventListener(name,()=>{if(catalog&&(kind==='bgm'||kind==='sfx'))render();});$('#audio').onerror=()=>toast('음원 파일을 불러오지 못했어요. 업로드 상태를 확인해 주세요.');
+$('#to-top').onclick=event=>{event.preventDefault();window.scrollTo({top:0,behavior:'smooth'});};document.addEventListener('keydown',event=>{if(event.key==='/'&&!$('#detail').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){event.preventDefault();$('#search').focus();}});
+try{const response=await fetch('./catalog.json');if(!response.ok)throw Error('목록 파일이 없어요.');catalog=await response.json();for(const key of ['cosmetic','furniture','bgm','sfx'])$('#count-'+key).textContent=(key==='cosmetic'?catalog.cosmetics:key==='furniture'?catalog.furniture:catalog[key]).length.toLocaleString('ko');$('#snapshot').textContent=`${new Date(catalog.generatedAt).toLocaleDateString('ko-KR')} 적용 목록`;$('#audio').volume=.6;window.galleryCatalog=catalog;window.addEventListener('hashchange',route);await route();window.galleryReady=true;}catch(error){$('#grid').innerHTML=`<div class="empty">컬렉션을 불러오지 못했어요.<br>${esc(error.message)}<br>로컬에서는 미리보기 서버로 열어 주세요.</div>`;}

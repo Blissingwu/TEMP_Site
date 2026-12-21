@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcf7ef"><meta name="description" content="유봄 서버의 코디와 가구를 3D로 미리 보고, 배경음악과 효과음을 들어보세요.">
+  <title>유봄 컬렉션 · 미리보기</title><link rel="icon" href="./assets/mascot.png"><link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="#cosmetic"><img src="./assets/mascot.png" alt=""><span>유봄<span class="brand-sub">COLLECTION</span></span></a><span class="edition"><i></i> 서버 적용 컬렉션</span><a class="top-link" href="#bgm">음악 들으러 가기 ↗</a></header>
+  <main>
+    <section class="hero"><div class="hero-copy"><p class="eyebrow">A LITTLE WORLD, ALL YOURS</p><h1>취향대로 골라보는,<br><em>유봄의 작은 컬렉션.</em></h1><p class="intro">코디를 돌려 보고, 가구 색을 바꾸고,<br class="mobile-break"> 오늘의 음악을 골라 보세요.</p><div class="hero-note"><span>✦</span> 지금 서버에 적용된 콘텐츠를 모았어요.</div></div><div class="hero-art" aria-hidden="true"><span class="spark s1">✧</span><span class="spark s2">✦</span><span class="spark s3">✧</span><div class="mascot-orbit"><img src="./assets/mascot.png" alt=""></div><span class="art-label">작은 취향이 모이는 곳</span></div></section>
+    <nav class="tabs" aria-label="콘텐츠 종류">
+      <button data-kind="cosmetic" class="active"><span class="tab-icon">✦</span><span>코디</span><b id="count-cosmetic">—</b></button>
+      <button data-kind="furniture"><span class="tab-icon">▧</span><span>가구</span><b id="count-furniture">—</b></button>
+      <button data-kind="bgm"><span class="tab-icon">♫</span><span>BGM</span><b id="count-bgm">—</b></button>
+      <button data-kind="sfx"><span class="tab-icon">♬</span><span>SFX</span><b id="count-sfx">—</b></button>
+    </nav>
+    <section class="collection" aria-labelledby="collection-title"><div class="section-heading"><div><p class="eyebrow" id="section-kicker">DRESS YOUR DAY</p><h2 id="collection-title">오늘은 어떤 모습일까요?</h2><p id="collection-description">마음에 드는 코디를 눌러 자세히 살펴보세요.</p></div><span class="result-count" id="result-count" aria-live="polite"></span></div>
+      <div class="tools"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="이름으로 찾아보세요" autocomplete="off" aria-label="컬렉션 검색"><kbd>/</kbd></label><select id="sort" aria-label="정렬"><option value="name">이름순</option><option value="rarity">높은 등급순</option></select><button class="quiet" id="reset-filters">초기화</button></div>
+      <div class="filters" id="filters" aria-label="분류 필터"></div>
+      <div class="grid" id="grid" aria-live="polite"><div class="empty">컬렉션을 불러오고 있어요…</div></div>
+      <div class="pagination" id="pagination"></div>
+    </section>
+    <section class="closing-note"><span>✧</span><div><strong>작은 취향을 하나씩 모아보세요.</strong><p>3D 화면은 드래그로 회전하고, 스크롤로 확대할 수 있어요.</p></div><a href="#" id="to-top">맨 위로 ↑</a></section>
+  </main>
+  <footer><a class="footer-brand" href="#cosmetic">유봄 컬렉션</a><span>코디 · 가구 · 음악 · 작은 소리들</span><small id="snapshot"></small><a href="./LICENSES.txt">라이선스</a></footer>
+  <dialog id="detail"><div class="detail-header"><div><p class="eyebrow" id="detail-category"></p><h2 id="detail-title"></h2></div><button id="close-detail" class="close" aria-label="미리보기 닫기">×</button></div><div class="detail-body"><div class="viewer-wrap"><div id="viewer"></div><div id="viewer-status" role="status">모델을 준비하고 있어요…</div><div class="view-controls"><button data-view="front">정면</button><button data-view="angle" class="selected">사선</button><button data-view="back">뒷면</button><button id="auto-rotate">자동 회전</button><button id="play-motion">애니메이션 정지</button><button id="avatar-toggle">착용 모습</button></div></div><aside class="detail-info"><div id="detail-badges" class="detail-badges"></div><p id="detail-description"></p><section id="color-section"><h3>컬러 선택 <span id="color-name"></span></h3><div id="colors" class="colors"></div></section><dl id="dimensions"></dl><p class="viewer-hint">드래그: 회전<br>스크롤 · 두 손가락: 확대 / 축소</p><button id="copy-link" class="primary">미리보기 링크 복사 ↗</button><p id="copy-status" aria-live="polite"></p></aside></div></dialog>
+  <div class="audio-dock" id="audio-dock" hidden><div class="now-playing"><span class="disc">♫</span><div><small id="audio-category"></small><strong id="audio-title"></strong></div></div><audio id="audio" controls preload="none"></audio><label class="loop"><input type="checkbox" id="audio-loop"> 반복</label><button id="stop-audio" class="close" aria-label="재생 닫기">×</button></div>
+  <div id="toast" role="status" hidden></div><script type="module" src="./app.js"></script>
+</body></html>

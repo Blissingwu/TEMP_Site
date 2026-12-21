@@ -1,0 +1,9 @@
+Three.js / OrbitControls
+The MIT License. Copyright 2010-2026 three.js authors.
+See vendor/THREE-LICENSE.txt for the full license.
+
+Cafe24 Ssurround
+See assets/Cafe24Ssurround-OFL.txt for the full font license.
+
+Models, textures and audio are preview exports of the installed server content.
+This gallery does not grant a separate license to redistribute those assets.
